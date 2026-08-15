@@ -1,0 +1,115 @@
+/**
+ * The vendor logo seat: a single small mark showing which provider serves the
+ * current model, rendered into `conversation.input.right`, live off the
+ * session's ModelDirectory store via useSyncExternalStore. Known providers
+ * render their official opencode-dev sprite mark as a clean single-color
+ * glyph (the same icons opencode's own UI shows, 16px like its size-4);
+ * others get a brand-tile letter fallback. Renders nothing until the host
+ * reports a current selection.
+ */
+import { useSyncExternalStore, type ReactNode } from 'react'
+import type { SnapshotStore } from '@deepseek-ai/dsh-client-runtime/client'
+import type { ModelDirectoryState } from '@deepseek-ai/dsh-client-ui-model-selection/client'
+import { brandOf } from './libIcons.ts'
+
+/** The injected business face: the session's shared directory store or null when unavailable. */
+export interface VendorBadgeInjected {
+  readonly directory: SnapshotStore<ModelDirectoryState> | null
+}
+
+/** Careful store stubs keep the hooks unconditional while nothing renders. */
+const NEVER_SUBSCRIBE = (): (() => void) => () => {}
+const EMPTY_STATE: ModelDirectoryState = {
+  current: null, routable: null, groups: [], failures: [], status: 'idle', error: null,
+}
+const EMPTY_SNAPSHOT = (): ModelDirectoryState => EMPTY_STATE
+
+const STYLE_TAG_ID = 'dsh-model-vendor-badge/badge.css'
+const CSS = [
+  // The seat is a bare 16px glyph: no border, no tile, currentColor so the
+  // theme's label color owns the tone — matching opencode's provider icons.
+  '.dsh-mvb-badge{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;flex:none;cursor:default;border-radius:8px;color:var(--dsw-alias-label-secondary,inherit)}',
+  '.dsh-mvb-badge:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(128,128,128,.15))}',
+  '.dsh-mvb-badge svg{width:16px;height:16px;display:block}',
+  // Fallback tile for providers without an official mark.
+  '.dsh-mvb-tile{width:20px;height:20px;border-radius:5px;display:inline-flex;align-items:center;justify-content:center;flex:none;color:#fff;overflow:hidden}',
+  '.dsh-mvb-tile-char{font-size:10px;font-weight:700;line-height:1}',
+].join('\n')
+
+/** Inject the seat styles once; the disposer removes the tag on teardown. */
+function installStyles(): () => void {
+  if (typeof document === 'undefined') return () => {}
+  if (document.querySelector(`style[data-plugin-css="${STYLE_TAG_ID}"]`) !== null) return () => {}
+  const tag = document.createElement('style')
+  tag.dataset.plugin = 'dsh-model-vendor-badge'
+  tag.dataset.pluginCss = STYLE_TAG_ID
+  tag.textContent = CSS
+  document.head.appendChild(tag)
+  return () => { tag.remove() }
+}
+
+const styles = { badge: 'dsh-mvb-badge', tile: 'dsh-mvb-tile', tileChar: 'dsh-mvb-tile-char' }
+
+/**
+ * The logo mark for one route: the official sprite glyph when known, else a
+ * letter tile over the brand color.
+ * @param id - the provider route id.
+ * @param name - the display name used for the letter fallback.
+ * @returns the mark element.
+ */
+function LogoMark({ id, name }: { id: string; name: string }): ReactNode {
+  const { color, paths, viewBox, mark } = brandOf(id)
+  if (mark === 'official' && paths !== null) {
+    return (
+      <svg viewBox={viewBox ?? '0 0 24 24'} role="img" aria-label={name}>
+        {paths.map((path, index) => (
+          <path
+            key={index}
+            d={path.d}
+            fill={path.fill ?? 'currentColor'}
+            fillRule={path.fillRule}
+            clipRule={path.clipRule}
+            opacity={path.opacity}
+          />
+        ))}
+      </svg>
+    )
+  }
+  const bg = color ?? 'var(--dsw-alias-label-tertiary,rgba(128,128,128,.6))'
+  return (
+    <span className={`${styles.tile} ${styles.tileChar}`} style={{ background: bg }} aria-hidden>
+      {(name.trim().charAt(0) || '?').toUpperCase()}
+    </span>
+  )
+}
+
+/**
+ * Render the vendor logo seat; nothing until a host-confirmed selection
+ * exists.
+ * @param props - the injected directory store (or null when unavailable).
+ * @returns the seat element, or null.
+ */
+export function VendorBadge({ directory }: VendorBadgeInjected): ReactNode {
+  const state = useSyncExternalStore(
+    directory === null ? NEVER_SUBSCRIBE : directory.subscribe,
+    directory === null ? EMPTY_SNAPSHOT : directory.getSnapshot,
+  )
+  const current = state.current
+  if (current === null) return null
+  const group = state.groups.find(candidate => candidate.id === current.provider)
+  const hostName = group?.name ?? current.provider
+  const brand = brandOf(current.provider)
+  const tooltip = `${brand.label ?? hostName} · ${current.model}`
+  return (
+    <span
+      className={styles.badge}
+      title={tooltip}
+      data-provider={current.provider}
+    >
+      <LogoMark id={current.provider} name={hostName} />
+    </span>
+  )
+}
+
+// Style installation rides the plugin fiber so hot reload/unload cleans up.
+export { installStyles }

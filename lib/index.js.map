@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["../src/index.ts"],
+  "sourcesContent": ["/**\n * dsh-model-vendor-badge \u2014 host half. The badge is pure client presentation:\n * everything it reads (the per-session ModelDirectory) is already a client\n * service, so this half only carries the package into the composition so the\n * `dsh.client` manifest reaches client-modules.\n */\nexport const name = 'dsh-model-vendor-badge'\n\n/** No host resources to register: the client half mounts the composer pill. */\nexport function apply(): void {}\n"],
+  "mappings": ";AAMO,IAAM,OAAO;AAGb,SAAS,QAAc;AAAC;",
+  "names": []
+}
