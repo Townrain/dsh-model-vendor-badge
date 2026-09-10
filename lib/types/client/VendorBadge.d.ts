@@ -8,19 +8,23 @@
  * reports a current selection.
  */
 import { type ReactNode } from 'react';
-import type { SnapshotStore } from '@deepseek-ai/dsh-client-runtime/client';
+import type { SnapshotStore } from '@deepseek-ai/dsh-client-store';
 import type { ModelDirectoryState } from '@deepseek-ai/dsh-client-ui-model-selection/client';
-/** The injected business face: the session's shared directory store or null when unavailable. */
+/**
+ * The injected business face. `resolve` hands the seat a *function*, not a
+ * store: the slot host caches this face per entry (`sessionInjectCache`), so
+ * whatever a one-shot call returns is what the seat sees for its whole life.
+ */
 export interface VendorBadgeInjected {
-    readonly directory: SnapshotStore<ModelDirectoryState> | null;
+    readonly resolve: (() => SnapshotStore<ModelDirectoryState> | null) | null;
 }
 /** Inject the seat styles once; the disposer removes the tag on teardown. */
 declare function installStyles(): () => void;
 /**
  * Render the vendor logo seat; nothing until a host-confirmed selection
  * exists.
- * @param props - the injected directory store (or null when unavailable).
+ * @param props - the injected directory resolver (or null when never resolvable).
  * @returns the seat element, or null.
  */
-export declare function VendorBadge({ directory }: VendorBadgeInjected): ReactNode;
+export declare function VendorBadge({ resolve }: VendorBadgeInjected): ReactNode;
 export { installStyles };

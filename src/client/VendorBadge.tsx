@@ -7,14 +7,23 @@
  * others get a brand-tile letter fallback. Renders nothing until the host
  * reports a current selection.
  */
-import { useSyncExternalStore, type ReactNode } from 'react'
-import type { SnapshotStore } from '@deepseek-ai/dsh-client-runtime/client'
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
+// dsh 0.1.5 迁移：store 原语（SnapshotStore）改由种子词 dsh-client-store 提供
+import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { ModelDirectoryState } from '@deepseek-ai/dsh-client-ui-model-selection/client'
 import { brandOf } from './libIcons.ts'
 
-/** The injected business face: the session's shared directory store or null when unavailable. */
+/**
+ * The injected business face. `resolve` hands the seat a *function*, not a
+ * store: the slot host caches this face per entry (`sessionInjectCache`), so
+ * whatever a one-shot call returns is what the seat sees for its whole life.
+ * Resolving lazily — and retrying from the component until the model services
+ * answer — is what stops a cold page load from pinning `null` in that cache
+ * forever.
+ */
 export interface VendorBadgeInjected {
-  readonly directory: SnapshotStore<ModelDirectoryState> | null
+  /** Resolves the session's directory store, or null while the model services warm up. Null itself means "never resolvable" (addressed subagent) — no retry. */
+  readonly resolve: (() => SnapshotStore<ModelDirectoryState> | null) | null
 }
 
 /** Careful store stubs keep the hooks unconditional while nothing renders. */
@@ -49,6 +58,9 @@ function installStyles(): () => void {
 }
 
 const styles = { badge: 'dsh-mvb-badge', tile: 'dsh-mvb-tile', tileChar: 'dsh-mvb-tile-char' }
+
+/** How often the seat re-attempts resolution while the model services warm up. */
+const RESOLVE_RETRY_MS = 400
 
 /**
  * The logo mark for one route: the official sprite glyph when known, else a
@@ -86,13 +98,32 @@ function LogoMark({ id, name }: { id: string; name: string }): ReactNode {
 /**
  * Render the vendor logo seat; nothing until a host-confirmed selection
  * exists.
- * @param props - the injected directory store (or null when unavailable).
+ * @param props - the injected directory resolver (or null when never resolvable).
  * @returns the seat element, or null.
  */
-export function VendorBadge({ directory }: VendorBadgeInjected): ReactNode {
+export function VendorBadge({ resolve }: VendorBadgeInjected): ReactNode {
+  const [directory, setDirectory] = useState<SnapshotStore<ModelDirectoryState> | null>(null)
+  // Resolve after mount and retry until the model services answer. On a cold
+  // page load `directoryFor` races them and throws; retrying here is what
+  // keeps the seat from staying empty for the entry's whole life.
+  useEffect(() => {
+    if (resolve === null) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const attempt = (): void => {
+      const found = resolve()
+      if (found !== null) { setDirectory(found); return }
+      timer = setTimeout(attempt, RESOLVE_RETRY_MS)
+    }
+    attempt()
+    return () => { if (timer !== undefined) clearTimeout(timer) }
+  }, [resolve])
+  // `subscribe`/`getSnapshot` MUST be handed over as bound wrappers, never as
+  // bare methods: an unbound method loses `this` inside the store, the
+  // component throws mid-render, and the slot host's per-entry boundary
+  // swallows that into "nothing rendered" (no console noise, no DOM node).
   const state = useSyncExternalStore(
-    directory === null ? NEVER_SUBSCRIBE : directory.subscribe,
-    directory === null ? EMPTY_SNAPSHOT : directory.getSnapshot,
+    directory === null ? NEVER_SUBSCRIBE : (onChange) => directory.subscribe(onChange),
+    directory === null ? EMPTY_SNAPSHOT : () => directory.getSnapshot(),
   )
   const current = state.current
   if (current === null) return null

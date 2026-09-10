@@ -10,7 +10,7 @@
  * fall back to the provider's own display name with a neutral dot; addressed
  * subagent sessions and unresolvable scopes render nothing.
  */
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client';
+import type { Context as ClientContext } from '@deepseek-ai/cordis';
 /** Services this plugin reads; the loader injects them onto the client ctx. */
 export declare const inject: string[];
 /**

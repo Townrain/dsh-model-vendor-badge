@@ -10,8 +10,11 @@
  * fall back to the provider's own display name with a neutral dot; addressed
  * subagent sessions and unresolvable scopes render nothing.
  */
-import type { ClientContext, SessionId } from '@deepseek-ai/dsh-client-runtime/client'
-import type { ModelDirectoryState } from '@deepseek-ai/dsh-client-ui-model-selection/client'
+// dsh 0.1.5 迁移：`@deepseek-ai/dsh-client-runtime` 已从生态中移除。
+//   ClientContext → @deepseek-ai/cordis 的 Context（0.1.5 客户端包一律如此别名）
+//   SessionId     → @deepseek-ai/dsh-session/types（ui-conversation 插槽声明的同一来源）
+import type { Context as ClientContext } from '@deepseek-ai/cordis'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 // Type-only: pulls the ui-conversation SlotMap merge ('conversation.input.right').
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { VendorBadge, installStyles, type VendorBadgeInjected } from './VendorBadge.tsx'
@@ -30,14 +33,19 @@ export function apply(ctx: ClientContext): void {
     id: 'model-vendor-badge',
     order: 100,
     inject: (sessionId: SessionId): VendorBadgeInjected => {
-      // Addressed subagent sessions have no composer model seat either; the
-      // directory store would stay empty there, so skip it outright.
-      if (ctx.sessions.subagentAddress(sessionId) !== undefined) return { directory: null }
-      try {
-        return { directory: ctx.modelDirectories.directoryFor(sessionId).store }
-      } catch {
-        // Unknown session scope: nothing to badge yet.
-        return { directory: null }
+      // Addressed subagent sessions have no composer model seat either; hand
+      // back a null resolver so the seat renders nothing and never retries.
+      if (ctx.sessions.subagentAddress(sessionId) !== undefined) return { resolve: null }
+      // Deliberately NOT resolved here. The slot host caches this face per
+      // entry (`sessionInjectCache`), so a resolution that races the model
+      // services coming up would pin `null` for the entry's whole life —
+      // that is exactly "visible until you reload, then gone forever".
+      // Hand the seat a resolver instead and let it retry until it answers.
+      return {
+        resolve: () => {
+          try { return ctx.modelDirectories.directoryFor(sessionId).store }
+          catch { return null }
+        },
       }
     },
   }, VendorBadge))

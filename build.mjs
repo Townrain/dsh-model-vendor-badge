@@ -7,10 +7,14 @@
  * typescript through node. The client bundle is emitted as a CJS module
  * wrapped in window.__ModuleLoader__.load({ id, factory }) — the format
  * client-modules serves to the browser.
+ *
+ * Requires a dsh >= 0.1.5 checkout that has been installed AND built: 0.1.5
+ * replaced the client type packages (`dsh-client-runtime` → `dsh-client-store`
+ * and friends), and the monorepo git tree carries no `lib/types` output.
  */
 import { execFileSync } from 'node:child_process'
 import { createRequire } from 'node:module'
-import { existsSync, mkdirSync, readdirSync, rmSync, symlinkSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -64,19 +68,43 @@ function junction(rel, target) {
   symlinkSync(resolve(target), link, 'junction')
   console.log(`build: junction node_modules/${rel}`)
 }
+/**
+ * dsh 0.1.5 client type dependencies.
+ *
+ * 0.1.1 → 0.1.5 removed `@deepseek-ai/dsh-client-runtime` (and `dsh-client-web-react`
+ * / `dsh-client-schema-form`) from the ecosystem: the store primitives now live in
+ * the seed module `@deepseek-ai/dsh-client-store`.
+ *
+ * Every package below is consumed as a TYPE-ONLY import by `src/client/**`, so tsc
+ * needs its declaration output. The checkout must therefore be INSTALLED AND BUILT
+ * (`pnpm install && pnpm build`) — the monorepo ships no `lib/types` in git, and a
+ * bare clone fails here with the actionable error below.
+ */
 const clientPkgs = [
-  ['@deepseek-ai/dsh-client-runtime', join(CHECKOUT, 'packages/client/runtime')],
-  ['@deepseek-ai/dsh-client-ui-slots', join(CHECKOUT, 'packages/client/ui-slots')],
-  ['@deepseek-ai/dsh-client-ui-conversation', join(CHECKOUT, 'packages/client/ui-conversation')],
-  ['@deepseek-ai/dsh-client-ui-model-selection', join(CHECKOUT, 'packages/client/ui-model-selection')],
+  ['@deepseek-ai/dsh-client-store', 'packages/client/store'],
+  ['@deepseek-ai/dsh-client-ui-slots', 'packages/client/ui-slots'],
+  ['@deepseek-ai/dsh-client-ui-primitives', 'packages/client/ui-primitives'],
+  ['@deepseek-ai/dsh-client-ui-dockkit', 'packages/client/ui-dockkit'],
+  ['@deepseek-ai/dsh-client-ui-conversation', 'packages/client/ui-conversation'],
+  ['@deepseek-ai/dsh-client-ui-model-selection', 'packages/client/ui-model-selection'],
+  ['@deepseek-ai/dsh-session', 'packages/core/session'],
 ]
-for (const [rel, target] of clientPkgs) {
-  if (!existsSync(join(target, 'package.json'))) throw new Error(`build: client dep missing: ${target}`)
+for (const [rel, sub] of clientPkgs) {
+  const target = join(CHECKOUT, sub)
+  if (!existsSync(join(target, 'package.json'))) {
+    throw new Error(`build: client dep missing: ${target} — dsh 0.1.5 moved the client type packages (dsh-client-runtime is gone); point DSH_CHECKOUT at a dsh >= 0.1.5 checkout`)
+  }
+  const types = JSON.parse(readFileSync(join(target, 'package.json'), 'utf8')).types
+  if (typeof types === 'string' && !existsSync(join(target, types))) {
+    throw new Error(`build: ${rel} has no built declarations (${join(target, types)} missing) — run \`pnpm install && pnpm build\` in ${CHECKOUT} first`)
+  }
   junction(rel, target)
 }
+const cordisPath = rootPkg('@deepseek-ai/cordis')
+if (cordisPath !== null) junction('@deepseek-ai/cordis', cordisPath)
 const reactPath = rootPkg('react')
 if (reactPath !== null) junction('react', reactPath)
-const reactTypes = pnpmPkg('@types/react')
+const reactTypes = pnpmPkg('@types/react') ?? rootPkg('@types/react')
 if (reactTypes !== null) junction('@types/react', reactTypes)
 const nodeTypes = join(CHECKOUT, 'node_modules', '@types', 'node')
 if (existsSync(join(nodeTypes, 'package.json'))) junction('@types/node', nodeTypes)
