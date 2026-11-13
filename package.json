@@ -1,7 +1,7 @@
 {
   "name": "dsh-model-vendor-badge",
-  "version": "0.1.0",
-  "description": "Vendor logo seat in the DSH web composer: shows which provider serves the current model (DeepSeek / OpenAI / Anthropic / OpenCode / ...), live from the official per-session ModelDirectory.",
+  "version": "0.2.0",
+  "description": "Vendor logo seat in the DSH web composer: shows which provider serves the current model (DeepSeek / OpenAI / Anthropic / Qwen / Z.ai / MiniMax / ...) as a monochrome brand glyph, live from the official per-session ModelDirectory.",
   "author": "Townrain",
   "license": "MIT",
   "repository": {
@@ -27,8 +27,16 @@
     "./package.json": "./package.json"
   },
   "dsh": {
+    "manifestVersion": 1,
     "bundle": {
-      "patch": "./cordis.patch.yml"
+      "patch": "./cordis.patch.yml",
+      "platforms": [
+        "darwin",
+        "linux",
+        "win32",
+        "wsl"
+      ],
+      "listedByDefault": true
     },
     "client": {
       "platform": "web",
@@ -43,13 +51,25 @@
     "lib",
     "cordis.patch.yml",
     "dsh.plugin.json",
+    "icon.svg",
+    "scripts/generate-icons.mjs",
+    "scripts/startup-safety-audit.mjs",
+    "scripts/verify-manifest.mjs",
+    "icons",
     "README.md",
     "README.zh.md",
     "LICENSE"
   ],
   "scripts": {
     "build": "node build.mjs",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "build:client": "node build-client-only.mjs --esbuild \"${ESBUILD_DIR:?set ESBUILD_DIR to a built esbuild package directory}\"",
+    "icons": "node scripts/generate-icons.mjs",
+    "icons:check": "node scripts/generate-icons.mjs --check",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "verify": "node verify-client.mjs && node verify-icons.mjs && node scripts/verify-manifest.mjs",
+    "verify:manifest": "node scripts/verify-manifest.mjs",
+    "audit:startup": "node scripts/startup-safety-audit.mjs",
+    "prepack": "node scripts/generate-icons.mjs --check && node scripts/verify-manifest.mjs"
   },
   "engines": {
     "dsh": ">=0.1.5-rc.1",
@@ -60,7 +80,10 @@
     "dsh",
     "dsh-plugin",
     "model",
-    "provider"
+    "provider",
+    "vendor",
+    "logo",
+    "icon"
   ],
   "peerDependencies": {
     "@deepseek-ai/cordis": "*",
@@ -72,12 +95,27 @@
     "react": "^18.2.0"
   },
   "peerDependenciesMeta": {
-    "@deepseek-ai/cordis": { "optional": true },
-    "@deepseek-ai/dsh-client-store": { "optional": true },
-    "@deepseek-ai/dsh-client-ui-slots": { "optional": true },
-    "@deepseek-ai/dsh-client-ui-conversation": { "optional": true },
-    "@deepseek-ai/dsh-client-ui-model-selection": { "optional": true },
-    "@deepseek-ai/dsh-session": { "optional": true },
-    "react": { "optional": true }
-  }
+    "@deepseek-ai/cordis": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-client-store": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-client-ui-slots": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-client-ui-conversation": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-client-ui-model-selection": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-session": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    }
+  },
+  "icon": "icon.svg"
 }
