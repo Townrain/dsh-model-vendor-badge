@@ -37,10 +37,20 @@ const STYLE_TAG_ID = 'dsh-model-vendor-badge/badge.css'
 const CSS = [
   // The seat is a bare 16px glyph: no border, no tile, currentColor so the
   // theme's label color owns the tone — matching opencode's provider icons.
-  '.dsh-mvb-badge{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;flex:none;cursor:default;border-radius:8px;color:var(--dsw-alias-label-secondary,inherit)}',
+  //
+  // The 24px box is a HIT AREA, not the glyph: it keeps the hover pill and the
+  // pointer target comfortable around a 16px mark. That leaves 4px of empty
+  // box on each side of the glyph, which the row's own gap then adds to, so the
+  // mark visually floated away from the model name. The negative right margin
+  // reclaims exactly that 4px of slack — the box still spans 24px for hit
+  // testing, while the space between the drawn glyph and the following text
+  // shrinks to the row gap alone. Keep the two numbers in step: if the glyph or
+  // the box ever changes size, this margin must change with it.
+  '.dsh-mvb-badge{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;flex:none;cursor:default;border-radius:8px;color:var(--dsw-alias-label-secondary,inherit);margin-right:-4px}',
   '.dsh-mvb-badge:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(128,128,128,.15))}',
   '.dsh-mvb-badge svg{width:16px;height:16px;display:block}',
-  // Fallback tile for providers without an official mark.
+  // Fallback tile for providers without an official mark. The 20px tile is also
+  // inset 2px inside its 24px box, so it needs the same treatment.
   '.dsh-mvb-tile{width:20px;height:20px;border-radius:5px;display:inline-flex;align-items:center;justify-content:center;flex:none;color:#fff;overflow:hidden}',
   '.dsh-mvb-tile-char{font-size:10px;font-weight:700;line-height:1}',
 ].join('\n')
@@ -61,6 +71,18 @@ const styles = { badge: 'dsh-mvb-badge', tile: 'dsh-mvb-tile', tileChar: 'dsh-mv
 
 /** How often the seat re-attempts resolution while the model services warm up. */
 const RESOLVE_RETRY_MS = 400
+/**
+ * Give up after this many attempts (~10s at {@link RESOLVE_RETRY_MS}).
+ *
+ * The retry exists to bridge the model services warming up, which takes
+ * milliseconds. An unbounded loop would instead poll forever whenever
+ * `directoryFor` keeps throwing for a reason retrying cannot fix — a session
+ * id the directory no longer knows, or a future dsh that renamed the service.
+ * Since this seat now always mounts (it asks for its services soft, so a
+ * missing service can no longer park the entry), that would be a permanent
+ * 400ms timer per open session. Bounded is the only safe shape.
+ */
+const RESOLVE_MAX_ATTEMPTS = 25
 
 /**
  * The logo mark for one route: the official sprite glyph when known, else a
@@ -105,13 +127,17 @@ export function VendorBadge({ resolve }: VendorBadgeInjected): ReactNode {
   const [directory, setDirectory] = useState<SnapshotStore<ModelDirectoryState> | null>(null)
   // Resolve after mount and retry until the model services answer. On a cold
   // page load `directoryFor` races them and throws; retrying here is what
-  // keeps the seat from staying empty for the entry's whole life.
+  // keeps the seat from staying empty for the entry's whole life. Bounded, so
+  // a store that can never resolve stops the timers instead of polling forever.
   useEffect(() => {
     if (resolve === null) return
     let timer: ReturnType<typeof setTimeout> | undefined
+    let attempts = 0
     const attempt = (): void => {
       const found = resolve()
       if (found !== null) { setDirectory(found); return }
+      attempts += 1
+      if (attempts >= RESOLVE_MAX_ATTEMPTS) return
       timer = setTimeout(attempt, RESOLVE_RETRY_MS)
     }
     attempt()

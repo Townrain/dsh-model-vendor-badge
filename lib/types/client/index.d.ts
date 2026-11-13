@@ -11,10 +11,15 @@
  * subagent sessions and unresolvable scopes render nothing.
  */
 import type { Context as ClientContext } from '@deepseek-ai/cordis';
-/** Services this plugin reads; the loader injects them onto the client ctx. */
-export declare const inject: string[];
 /**
  * Mount the vendor pill over the official per-session ModelDirectory.
  * @param ctx - client root context.
  */
 export declare function apply(ctx: ClientContext): void;
+// NOTE: hand-synced with src/client/index.ts. The former
+// `export declare const inject: string[]` is intentionally gone: the client
+// half now requests its services through `ctx.inject` (soft dependency), so a
+// renamed service can no longer park this entry in PENDING and fail the whole
+// boot audit. Regenerate with `node build.mjs` when a dsh checkout that has
+// been installed AND built is available (that script junctions its built
+// client type packages; without them tsc has nothing to resolve).
